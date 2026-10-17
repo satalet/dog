@@ -374,23 +374,48 @@ if __name__ == '__main__':
 import json
 from concurrent.futures import ThreadPoolExecutor
 
-LINKS_FILE = os.path.join(os.path.dirname(__file__), "links.json")
+
+# ==========================================
+# 🔗 نظام تخزين وفحص الروابط الذكي (Cloud Gist Hub)
+# ==========================================
+import json
+from concurrent.futures import ThreadPoolExecutor
+
+GIST_ID = os.environ.get("GIST_ID", "221a7afceec9f215c9eb61421eab0715")
+GH_TOKEN = os.environ.get("GH_TOKEN", "")
 
 def load_saved_links():
-    if not os.path.exists(LINKS_FILE):
-        return []
+    headers = {"Accept": "application/vnd.github.v3+json"}
+    if GH_TOKEN:
+        headers["Authorization"] = f"token {GH_TOKEN}"
     try:
-        with open(LINKS_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return []
+        r = requests.get(f"https://api.github.com/gists/{GIST_ID}", headers=headers, timeout=10)
+        if r.status_code == 200:
+            content = r.json().get("files", {}).get("links.json", {}).get("content", "[]")
+            return json.loads(content)
+    except Exception as e:
+        print("Error reading Gist:", e)
+    return []
 
 def save_links_data(links):
+    if not GH_TOKEN:
+        return False
+    headers = {
+        "Authorization": f"token {GH_TOKEN}",
+        "Accept": "application/vnd.github.v3+json"
+    }
+    payload = {
+        "files": {
+            "links.json": {
+                "content": json.dumps(links, ensure_ascii=False, indent=2)
+            }
+        }
+    }
     try:
-        with open(LINKS_FILE, "w", encoding="utf-8") as f:
-            json.dump(links, f, ensure_ascii=False, indent=2)
-        return True
-    except Exception:
+        r = requests.patch(f"https://api.github.com/gists/{GIST_ID}", headers=headers, json=payload, timeout=10)
+        return r.status_code == 200
+    except Exception as e:
+        print("Error updating Gist:", e)
         return False
 
 @app.route("/api/links", methods=["GET"])
