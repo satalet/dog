@@ -296,12 +296,18 @@ def stream_proxy():
             return resp
 
         def generate():
-            for chunk in req.iter_content(chunk_size=16384):
-                if chunk:
-                    yield chunk
-
-        resp = app.response_class(generate(), status=req.status_code, content_type=content_type or "video/mp2t")
+            try:
+                for chunk in req.iter_content(chunk_size=65536):
+                    if chunk:
+                        yield chunk
+            except Exception:
+                pass
+            finally:
+                req.close()
+        resp = app.response_class(generate(), status=200, content_type=content_type)
         resp.headers["Access-Control-Allow-Origin"] = "*"
+        resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        resp.headers["X-Accel-Buffering"] = "no"
         return resp
     except Exception as e:
         return f"Proxy Error: {str(e)}", 500
